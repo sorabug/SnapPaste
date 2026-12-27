@@ -4,6 +4,7 @@ use std::path::Path;
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-env-changed=CARGO_PKG_VERSION");
 
     let assets_dir = Path::new("assets");
     let resources_dir = Path::new("resources");
@@ -19,9 +20,54 @@ fn main() {
     let wav_path = assets_dir.join("copy_tick.wav");
     generate_copy_wav(&wav_path).expect("failed to generate copy_tick.wav");
 
-    // Write RC file and embed icon on Windows
+    // Write RC file with app icon + Windows VS_VERSION_INFO metadata
+    // (FileDescription controls the display name in Task Manager Processes & Startup tabs,
+    //  so Windows displays "SnapPaste" instead of "SnapPaste.exe").
     let rc_path = resources_dir.join("app.rc");
-    let rc_content = "1 ICON \"../assets/app.ico\"\n";
+    let pkg_ver = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.1.1".to_string());
+    let mut parts = pkg_ver
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse::<u16>().ok());
+    let major = parts.next().unwrap_or(0);
+    let minor = parts.next().unwrap_or(1);
+    let patch = parts.next().unwrap_or(0);
+    let build = parts.next().unwrap_or(0);
+    let file_ver_csv = format!("{major},{minor},{patch},{build}");
+    let file_ver_dot = format!("{major}.{minor}.{patch}.{build}");
+
+    let rc_content = format!(
+        r#"1 ICON "../assets/app.ico"
+
+1 VERSIONINFO
+FILEVERSION {file_ver_csv}
+PRODUCTVERSION {file_ver_csv}
+FILEFLAGSMASK 0x3fL
+FILEFLAGS 0x0L
+FILEOS 0x40004L
+FILETYPE 0x1L
+FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "SnapPaste"
+            VALUE "FileDescription", "SnapPaste"
+            VALUE "FileVersion", "{file_ver_dot}"
+            VALUE "InternalName", "SnapPaste"
+            VALUE "OriginalFilename", "SnapPaste.exe"
+            VALUE "ProductName", "SnapPaste"
+            VALUE "ProductVersion", "{pkg_ver}"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
+"#
+    );
     fs::write(&rc_path, rc_content).expect("failed to write app.rc");
 
     #[cfg(target_os = "windows")]

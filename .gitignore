@@ -1,0 +1,12 @@
+/target
+/dist
+/assets
+/resources
+**/*.rs.bk
+*.pdb
+*.log
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+Thumbs.db
